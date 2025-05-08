@@ -1,0 +1,269 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  emailVerified DateTime?
+  image         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  feeds         GtfsFeed[]
+}
+
+model GtfsFeed {
+  id             String    @id @default(cuid())
+  name           String
+  description    String?
+  userId         String
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  uploadDate     DateTime  @default(now())
+  lastValidated  DateTime?
+  validationScore Int?
+  status         String    @default("pending") // pending, active, archived, invalid
+  fileSize       Int?
+  agencies       Agency[]
+  stops          Stop[]
+  routes         Route[]
+  trips          Trip[]
+  stopTimes      StopTime[]
+  calendars      Calendar[]
+  calendarDates  CalendarDate[]
+  shapes         Shape[]
+  frequencies    Frequency[]
+  transfers      Transfer[]
+  feedInfo       FeedInfo?
+  validationResults ValidationResult[]
+
+  @@index([userId])
+}
+
+model ValidationResult {
+  id        String   @id @default(cuid())
+  feedId    String
+  feed      GtfsFeed @relation(fields: [feedId], references: [id], onDelete: Cascade)
+  file      String
+  type      String   // error, warning, notice
+  message   String
+  line      Int?
+  field     String?
+  createdAt DateTime @default(now())
+
+  @@index([feedId])
+}
+
+model Agency {
+  id        String   @id @default(cuid())
+  feedId    String
+  feed      GtfsFeed @relation(fields: [feedId], references: [id], onDelete: Cascade)
+  agencyId  String
+  name      String
+  url       String
+  timezone  String
+  lang      String?
+  phone     String?
+  fareUrl   String?
+  email     String?
+  routes    Route[]
+
+  @@unique([feedId, agencyId])
+  @@index([feedId])
+}
+
+model Stop {
+  id                String    @id @default(cuid())
+  feedId           String
+  feed             GtfsFeed  @relation(fields: [feedId], references: [id], onDelete: Cascade)
+  stopId           String
+  code             String?
+  name             String
+  description      String?
+  lat              Float
+  lon              Float
+  zoneId           String?
+  url              String?
+  locationType     Int       @default(0)
+  parentStation    String?
+  timezone         String?
+  wheelchairBoarding Int?
+  levelId          String?
+  platformCode     String?
+  stopTimes        StopTime[]
+  fromTransfers    Transfer[] @relation("FromStop")
+  toTransfers      Transfer[] @relation("ToStop")
+
+  @@unique([feedId, stopId])
+  @@index([feedId])
+  @@index([parentStation])
+}
+
+model Route {
+  id          String   @id @default(cuid())
+  feedId      String
+  feed        GtfsFeed @relation(fields: [feedId], references: [id], onDelete: Cascade)
+  routeId     String
+  agencyId    String?
+  agency      Agency?  @relation(fields: [feedId, agencyId], references: [feedId, agencyId])
+  shortName   String?
+  longName    String?
+  description String?
+  type        Int
+  url         String?
+  color       String?
+  textColor   String?
+  sortOrder   Int?
+  trips       Trip[]
+
+  @@unique([feedId, routeId])
+  @@index([feedId])
+  @@index([agencyId])
+}
+
+model Trip {
+  id                  String    @id @default(cuid())
+  feedId              String
+  feed                GtfsFeed @relation(fields: [feedId], references: [id], onDelete: Cascade)
+  tripId              String
+  routeId             String
+  route               Route    @relation(fields: [feedId, routeId], references: [feedId, routeId])
+  serviceId           String
+  headsign            String?
+  shortName           String?
+  directionId         Int?
+  blockId             String?
+  shapeId             String?
+  wheelchairAccessible Int?
+  bikesAllowed        Int?
+  stopTimes           StopTime[]
+  frequencies         Frequency[]
+
+  @@unique([feedId, tripId])
+  @@index([feedId])
+  @@index([routeId])
+  @@index([serviceId])
+  @@index([shapeId])
+}
+
+model StopTime {
+  id               String   @id @default(cuid())
+  feedId           String
+  feed             GtfsFeed @relation(fields: [feedId], references: [id], onDelete: Cascade)
+  tripId           String
+  trip             Trip     @relation(fields: [feedId, tripId], references: [feedId, tripId])
+  arrivalTime      String?
+  departureTime    String?
+  stopId           String
+  stop             Stop     @relation(fields: [feedId, stopId], references: [feedId, stopId])
+  stopSequence     Int
+  stopHeadsign     String?
+  pickupType       Int      @default(0)
+  dropOffType      Int      @default(0)
+  shapeDistTraveled Float?
+  timepoint        Int      @default(1)
+
+  @@index([feedId])
+  @@index([tripId])
+  @@index([stopId])
+}
+
+model Calendar {
+  id        String   @id @default(cuid())
+  feedId    String
+  feed      GtfsFeed @relation(fields: [feedId], references: [id], onDelete: Cascade)
+  serviceId String
+  monday    Boolean
+  tuesday   Boolean
+  wednesday Boolean
+  thursday  Boolean
+  friday    Boolean
+  saturday  Boolean
+  sunday    Boolean
+  startDate DateTime
+  endDate   DateTime
+
+  @@unique([feedId, serviceId])
+  @@index([feedId])
+}
+
+model CalendarDate {
+  id          String   @id @default(cuid())
+  feedId      String
+  feed        GtfsFeed @relation(fields: [feedId], references: [id], onDelete: Cascade)
+  serviceId   String
+  date        DateTime
+  exceptionType Int
+
+  @@unique([feedId, serviceId, date])
+  @@index([feedId])
+  @@index([serviceId])
+}
+
+model Shape {
+  id                String   @id @default(cuid())
+  feedId            String
+  feed              GtfsFeed @relation(fields: [feedId], references: [id], onDelete: Cascade)
+  shapeId           String
+  shapePtLat        Float
+  shapePtLon        Float
+  shapePtSequence   Int
+  shapeDistTraveled Float?
+
+  @@index([feedId])
+  @@index([shapeId])
+}
+
+model Frequency {
+  id          String   @id @default(cuid())
+  feedId      String
+  feed        GtfsFeed @relation(fields: [feedId], references: [id], onDelete: Cascade)
+  tripId      String
+  trip        Trip     @relation(fields: [feedId, tripId], references: [feedId, tripId])
+  startTime   String
+  endTime     String
+  headwaySecs Int
+  exactTimes  Int?
+
+  @@index([feedId])
+  @@index([tripId])
+}
+
+model Transfer {
+  id              String   @id @default(cuid())
+  feedId          String
+  feed            GtfsFeed @relation(fields: [feedId], references: [id], onDelete: Cascade)
+  fromStopId      String
+  fromStop        Stop     @relation("FromStop", fields: [feedId, fromStopId], references: [feedId, stopId])
+  toStopId        String
+  toStop          Stop     @relation("ToStop", fields: [feedId, toStopId], references: [feedId, stopId])
+  transferType    Int
+  minTransferTime Int?
+
+  @@index([feedId])
+  @@index([fromStopId])
+  @@index([toStopId])
+}
+
+model FeedInfo {
+  id                  String   @id @default(cuid())
+  feedId              String   @unique
+  feed                GtfsFeed @relation(fields: [feedId], references: [id], onDelete: Cascade)
+  publisherName       String
+  publisherUrl        String
+  lang                String
+  startDate           DateTime?
+  endDate             DateTime?
+  version             String?
+  contactEmail        String?
+  contactUrl          String?
+}
